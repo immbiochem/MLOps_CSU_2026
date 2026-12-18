@@ -1,0 +1,23 @@
+[project]
+name = "bio-antibody-mcp"
+version = "0.1.0"
+description = "FastMCP server for antibody CDR3 sequence search using ESM-2 and ChromaDB"
+requires-python = ">=3.11"
+dependencies = [
+    "fastmcp>=2.0.0",
+    "biopython>=1.83",
+    "chromadb>=0.5.0",
+    "sentence-transformers>=3.0.0",
+    "torch>=2.2.0",
+    "transformers>=4.40.0",
+    "numpy>=1.26.0",
+    "pydantic>=2.7.0",
+    "uvicorn>=0.30.0"
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["server.py", "bio_embedder.py", "chroma_client.py"]

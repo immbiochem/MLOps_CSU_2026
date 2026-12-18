@@ -1,0 +1,194 @@
+{
+  "name": "AntibodySequenceMCP Agent",
+  "description": "LangFlow agent with RAG memory, LLM preprocessing, FastMCP (read_sequence_file + search_similar_antibodies), If-Else status routing (MATCH_FOUND vs NO_MATCH), and batch LLM processing.",
+  "data": {
+    "nodes": [
+      {
+        "id": "ChatInput-01",
+        "type": "genericNode",
+        "position": { "x": 80, "y": 320 },
+        "data": {
+          "type": "ChatInput",
+          "node": {
+            "display_name": "Chat Input",
+            "template": {
+              "input_value": { "value": "" },
+              "session_id": { "value": "antibody_session_01" }
+            }
+          }
+        }
+      },
+      {
+        "id": "MemoryPreprocessLLM-02",
+        "type": "genericNode",
+        "position": { "x": 400, "y": 160 },
+        "data": {
+          "type": "OpenAIModel",
+          "node": {
+            "display_name": "LLM Query & Memory Preprocessor",
+            "template": {
+              "model_name": { "value": "gpt-4o-mini" },
+              "system_message": {
+                "value": "Parse user request and memory context. Extract either direct CDR3 amino acid sequences or a file path (/app/sequences/...) along with optional dataset/group filters and similarity_threshold (default 0.8)."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "LongTermRAGChroma-03",
+        "type": "genericNode",
+        "position": { "x": 400, "y": 480 },
+        "data": {
+          "type": "Chroma",
+          "node": {
+            "display_name": "Long-Term RAG Memory",
+            "template": {
+              "collection_name": { "value": "agent_long_term_memory" },
+              "persist_directory": { "value": "/app/data/antibody_chroma_db" },
+              "number_of_results": { "value": 5 }
+            }
+          }
+        }
+      },
+      {
+        "id": "MCPSequenceAgent-04",
+        "type": "genericNode",
+        "position": { "x": 760, "y": 320 },
+        "data": {
+          "type": "MCPTools",
+          "node": {
+            "display_name": "AntibodySequenceMCP Tools",
+            "template": {
+              "sse_url": { "value": "http://bio-mcp-server:8000/sse" },
+              "tools": {
+                "value": [
+                  "read_sequence_file",
+                  "search_similar_antibodies"
+                ]
+              },
+              "system_message": {
+                "value": "If a file_path is given, first call read_sequence_file, then iterate over the returned sequences and call search_similar_antibodies(cdr3_sequence=..., similarity_threshold=0.8) for each entry."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "IfElseRouter-05",
+        "type": "genericNode",
+        "position": { "x": 1120, "y": 320 },
+        "data": {
+          "type": "ConditionalRouter",
+          "node": {
+            "display_name": "If-Else: MATCH_FOUND vs NO_MATCH",
+            "template": {
+              "operator": { "value": "contains" },
+              "match_text": { "value": "MATCH_FOUND" }
+            }
+          }
+        }
+      },
+      {
+        "id": "BatchLLMTrue-06",
+        "type": "genericNode",
+        "position": { "x": 1480, "y": 180 },
+        "data": {
+          "type": "OpenAIModel",
+          "node": {
+            "display_name": "Batch LLM (MATCH_FOUND Branch)",
+            "template": {
+              "model_name": { "value": "gpt-4o" },
+              "system_message": {
+                "value": "Process each sequence where status == MATCH_FOUND. Report matched_variants, cosine_similarity scores, Dataset, and Group metadata using long-term RAG context."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "BatchLLMFalse-07",
+        "type": "genericNode",
+        "position": { "x": 1480, "y": 460 },
+        "data": {
+          "type": "OpenAIModel",
+          "node": {
+            "display_name": "Batch LLM (NO_MATCH Fallback Branch)",
+            "template": {
+              "model_name": { "value": "gpt-4o" },
+              "system_message": {
+                "value": "No variants met cosine_similarity >= 0.8 (status == NO_MATCH). Present nearest_5_groups and summarize the closest candidates from nearest_5_hits."
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "ChatOutput-08",
+        "type": "genericNode",
+        "position": { "x": 1840, "y": 320 },
+        "data": {
+          "type": "ChatOutput",
+          "node": {
+            "display_name": "Chat Output",
+            "template": {}
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "ChatInput-01",
+        "target": "MemoryPreprocessLLM-02"
+      },
+      {
+        "id": "e2",
+        "source": "ChatInput-01",
+        "target": "LongTermRAGChroma-03"
+      },
+      {
+        "id": "e3",
+        "source": "MemoryPreprocessLLM-02",
+        "target": "MCPSequenceAgent-04"
+      },
+      {
+        "id": "e4",
+        "source": "MCPSequenceAgent-04",
+        "target": "IfElseRouter-05"
+      },
+      {
+        "id": "e5",
+        "source": "IfElseRouter-05",
+        "sourceHandle": "true_result",
+        "target": "BatchLLMTrue-06"
+      },
+      {
+        "id": "e6",
+        "source": "IfElseRouter-05",
+        "sourceHandle": "false_result",
+        "target": "BatchLLMFalse-07"
+      },
+      {
+        "id": "e7",
+        "source": "LongTermRAGChroma-03",
+        "target": "BatchLLMTrue-06"
+      },
+      {
+        "id": "e8",
+        "source": "LongTermRAGChroma-03",
+        "target": "BatchLLMFalse-07"
+      },
+      {
+        "id": "e9",
+        "source": "BatchLLMTrue-06",
+        "target": "ChatOutput-08"
+      },
+      {
+        "id": "e10",
+        "source": "BatchLLMFalse-07",
+        "target": "ChatOutput-08"
+      }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+version: "3.9"
+
+services:
+  bio-mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bio-mcp-server
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data/antibody_chroma_db:/app/data/antibody_chroma_db
+      - ./models/esm2_8M:/app/models/esm2_8M
+      - ./sequences:/app/sequences
+    command: ["fastmcp", "run", "server.py", "--transport", "sse", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+
+  langflow:
+    image: langflowai/langflow:latest
+    container_name: langflow-bio-agent
+    env_file:
+      - .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "7860:7860"
+    volumes:
+      - langflow_data:/app/langflow
+      - ./data/antibody_chroma_db:/app/data/antibody_chroma_db
+      - ./sequences:/app/sequences
+    depends_on:
+      - bio-mcp-server
+    restart: unless-stopped
+
+volumes:
+  langflow_data:
